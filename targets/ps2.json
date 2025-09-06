@@ -1,0 +1,24 @@
+{
+	"llvm-target": "mipsel-unknown-unknown",
+	"opt": "z",
+	"cpu": "mips3",
+	"features": "-noabicalls,+single-float",
+	"build-tags": ["ps2", "baremetal", "mipsel"],
+	"goos": "linux",
+	"goarch": "mipsle",
+	"panic-unwind": "none",
+	"linker": "ld.lld",
+	"rtlib": "compiler-rt",
+	"libc": "",
+	"cflags": [
+		"-mabi=n32",
+		"-mno-ldc1-sdc1"
+	],
+	"ldflags": [
+		"-mabi=n32"
+	],
+	"linkerscript": "",
+	"extra-files": [
+	],
+	"gdb": []
+}
