@@ -1,4 +1,8 @@
-//go:build baremetal
+//go:build baremetal && !ps2
+
+// The C heap is the Go heap on most baremetal targets. The PS2 is the
+// exception: its C heap belongs to the ps2sdk libc (newlib), whose allocator
+// cannot be replaced without symbol clashes, so it does not export these.
 
 package runtime
 

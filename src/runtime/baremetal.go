@@ -1,6 +1,4 @@
-//go:build baremetal && !ps2
-
-// TODO PS2: handle this
+//go:build baremetal
 
 package runtime
 
