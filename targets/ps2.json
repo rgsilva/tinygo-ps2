@@ -6,7 +6,6 @@
 	"build-tags": ["ps2", "baremetal", "mipsel"],
 	"goos": "linux",
 	"goarch": "mipsle",
-	"panic-unwind": "none",
 	"linker": "ld.lld",
 	"rtlib": "compiler-rt",
 	"libc": "",
