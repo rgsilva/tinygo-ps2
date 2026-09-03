@@ -51,3 +51,14 @@ func (s *state) archInit(r *calleeSavedRegs, fn uintptr, args unsafe.Pointer) {
 	r.s0 = uint64(fn)
 	r.s1 = uint64(uintptr(args))
 }
+
+// CurrentStackBottom returns the lowest address of the running goroutine's
+// stack (the canary word), or 0 on the system stack. The GC uses it to wipe
+// the unused part of the stack before scanning it conservatively.
+func CurrentStackBottom() uintptr {
+	t := Current()
+	if t == nil {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(t.state.canaryPtr))
+}
