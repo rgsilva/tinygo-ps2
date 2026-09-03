@@ -75,7 +75,8 @@ endif
     CGO_LDFLAGS+=-L$(abspath $(LLVM_BUILDDIR)/lib) -lclang $(CLANG_LIBS) $(LLD_LIBS) $(shell $(LLVM_CONFIG_PREFIX) $(LLVM_BUILDDIR)/bin/llvm-config --ldflags --libs --system-libs $(LLVM_COMPONENTS)) -lstdc++ $(CGO_LDFLAGS_EXTRA)
 endif
 
-# Pinned in llvm-version.txt. Branch tinygo_22.x of tinygo-org/llvm-project.
+# Pinned in llvm-version.txt. Branch ps2/tinygo_22.x of rgsilva/tinygo-ps2-llvm
+# (tinygo-org/llvm-project tinygo_22.x plus the R5900 processor).
 LLVM_REVISION = $(shell cat llvm-version.txt)
 
 llvm-source: ## Get or update LLVM sources
@@ -85,7 +86,7 @@ llvm-source: ## Get or update LLVM sources
 	cd $(LLVM_PROJECTDIR) && \
 	  if ! git cat-file -e "$(LLVM_REVISION)^{commit}" 2>/dev/null; then \
 	    if ! git remote get-url origin >/dev/null 2>&1; then \
-	      git remote add origin https://github.com/tinygo-org/llvm-project; \
+	      git remote add origin https://github.com/rgsilva/tinygo-ps2-llvm; \
 	    fi && \
 	    git fetch --depth=1 origin $(LLVM_REVISION); \
 	  fi && \
