@@ -1458,7 +1458,10 @@ func (c *context) createEmbedGlobal(member *ssa.Global, global llvm.Value, files
 		slicePtr := llvm.AddGlobal(c.mod, bufferValue.Type(), c.pkg.Path()+"$embedslice")
 		slicePtr.SetInitializer(bufferValue)
 		slicePtr.SetLinkage(llvm.InternalLinkage)
-		slicePtr.SetAlignment(1)
+		// Pack the data by default; a //go:align on the variable applies to
+		// the data itself (that is what aligning an embedded file is for,
+		// e.g. a DMA source), the slice header does not need it.
+		slicePtr.SetAlignment(max(1, c.getGlobalInfo(member).align))
 		sliceLen := llvm.ConstInt(c.uintptrType, file.Size, false)
 		sliceObj := c.ctx.ConstStruct([]llvm.Value{slicePtr, sliceLen, sliceLen}, false)
 		global.SetInitializer(sliceObj)
