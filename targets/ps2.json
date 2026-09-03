@@ -1,5 +1,5 @@
 {
-	"llvm-target": "mipsel-unknown-unknown",
+	"llvm-target": "mips64el-unknown-none-gnuabin32",
 	"opt": "z",
 	"cpu": "r5900",
 	"features": "-noabicalls,+single-float",
