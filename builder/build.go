@@ -124,6 +124,9 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 	if err := config.ValidateOutputExtension(filepath.Ext(outpath)); err != nil {
 		return nil, err
 	}
+	if err := config.Target.CheckEnv(); err != nil {
+		return nil, err
+	}
 
 	// Read the build ID of the tinygo binary.
 	// Used as a cache key for package builds.
@@ -854,6 +857,12 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 	// First add all jobs necessary to build this object file, then afterwards
 	// run all jobs in parallel as far as possible.
 
+	// Whether the linker is one of the bundled LLD flavors. Anything else is
+	// an external linker driver (for example the gcc of a platform SDK) that
+	// gets a real object file instead of bitcode, and neither LLD's LTO
+	// options nor its argument conventions.
+	isLLD := config.Target.Linker == "ld.lld" || config.Target.Linker == "wasm-ld"
+
 	// Add job to write the output object file.
 	objfile := filepath.Join(tmpdir, "main.o")
 	outputObjectFileJob := &compileJob{
@@ -861,6 +870,14 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 		dependencies: []*compileJob{programJob},
 		result:       objfile,
 		run: func(*compileJob) error {
+			if !isLLD {
+				llvmBuf, err := machine.EmitToMemoryBuffer(mod, llvm.ObjectFile)
+				if err != nil {
+					return err
+				}
+				defer llvmBuf.Dispose()
+				return os.WriteFile(objfile, llvmBuf.Bytes(), 0666)
+			}
 			llvmBuf := llvm.WriteThinLTOBitcodeToMemoryBuffer(mod)
 			err := os.WriteFile(objfile, llvmBuf.Bytes(), 0666)
 			llvmBuf.Dispose()
@@ -977,7 +994,10 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 
 	// Linker flags from CGo lines:
 	//     #cgo LDFLAGS: foo
-	if len(lprogram.LDFlags) > 0 {
+	// With an external linker these are mostly -l flags for static archives,
+	// which must come after the objects that use them, so they are added
+	// after the object files in that case (see the link job).
+	if len(lprogram.LDFlags) > 0 && isLLD {
 		ldflags = append(ldflags, lprogram.LDFlags...)
 	}
 
@@ -1008,8 +1028,8 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 			// ld.lld is also used on Linux.
 			ldflags = append(ldflags, "--strip-debug")
 		} else {
-			// Other linkers may have different flags.
-			return nil, errors.New("cannot remove debug information: unknown linker: " + config.Target.Linker)
+			// An external linker driver (gcc-like): pass it on to its linker.
+			ldflags = append(ldflags, "-Wl,--strip-debug")
 		}
 	}
 
@@ -1031,6 +1051,15 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 					}
 				}
 				ldflags = append(ldflags, linkerInput)
+			}
+			if !isLLD {
+				// External linker: objects first, then the libraries from
+				// #cgo LDFLAGS lines, and none of the LLD-only options.
+				ldflags = append(ldflags, lprogram.LDFlags...)
+				if config.Options.PrintCommands != nil {
+					config.Options.PrintCommands(config.Target.Linker, ldflags...)
+				}
+				return link(config.Target.Linker, ldflags)
 			}
 			ldflags = append(ldflags, "-mllvm", "-mcpu="+config.CPU())
 			ldflags = append(ldflags, "-mllvm", "-mattr="+config.Features()) // needed for MIPS softfloat
