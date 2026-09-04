@@ -57,6 +57,7 @@ var (
 	scanList      *objHeader     // scanList is a singly linked list of heap objects that have been marked but not scanned
 	freeRanges    *freeRange     // freeRanges is a linked list of free block ranges
 	endBlock      gcBlock        // the block just past the end of the available space
+	gcHighWater   gcBlock        // the block just past the highest one allocated since the last sweep
 	gcTotalAlloc  uint64         // total number of bytes allocated
 	gcMallocs     uint64         // total number of allocations
 	gcNumGC       uint32         // total number of completed collection cycles
@@ -666,6 +667,9 @@ func alloc(size uintptr, layout unsafe.Pointer) unsafe.Pointer {
 	head := block + gcBlock(neededBlocks) - 1
 	setBlockStates(block, head, blockStateByteAllTails)
 	head.setState(blockStateHead)
+	if head+1 > gcHighWater {
+		gcHighWater = head + 1
+	}
 
 	// Create the object header.
 	size -= unsafe.Sizeof(objHeader{})
@@ -1070,14 +1074,18 @@ func sweep() uintptr {
 	// Discard the old free ranges list.
 	freeRanges = nil
 
-	// Scan backwards through the block metadata.
-	block := endBlock
+	// Scan backwards through the block metadata, starting below the highest
+	// block allocated since the last sweep: nothing above it has been touched
+	// (free ranges are best-fit and carved from their low end, so the big
+	// range at the top is used last), and that part joins the first free
+	// range without looking at its metadata.
+	block := gcHighWater
+	freeEnd := endBlock
 	var freeBlocks uintptr
 	for {
 		// Scan backwards until we find a marked head.
 		// Free the blocks as we go, a whole state word or byte at a time if it
 		// holds no marked block.
-		freeEnd := block
 		for block > 0 {
 			if freed := freeStatesBelow(block); freed != 0 {
 				block -= freed
@@ -1098,6 +1106,11 @@ func sweep() uintptr {
 			freeBlocks += freeLen
 			insertFreeRange(block.pointer(), freeLen)
 		}
+		if freeEnd == endBlock {
+			// The first free range found from the top: everything above the
+			// highest live object is free.
+			gcHighWater = block
+		}
 
 		if block == 0 {
 			// There are no more blocks to sweep.
@@ -1113,6 +1126,7 @@ func sweep() uintptr {
 
 		// Skip the tail.
 		block = block.findStart()
+		freeEnd = block
 	}
 
 	if gcDebugVerbose {
