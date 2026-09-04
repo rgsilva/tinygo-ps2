@@ -164,6 +164,72 @@ func memProfileFreeBelow(b, n gcBlock) {
 	}
 }
 
+// The head index: for every group of blocksPerHeadGroup blocks, the offset of
+// the lowest head block in the group plus one (0: no head in the group). It
+// lets findHead skip whole groups instead of walking the tail blocks of a big
+// object one by one, which made a pointer into a big object very expensive.
+// It is kept exact: alloc records new heads, free forgets them and sweep
+// rebuilds it from the surviving ones.
+const blocksPerHeadGroup = 512
+
+var headIndexStart unsafe.Pointer // right after the block states
+
+// findHead also remembers the last head it found and the lowest block it has
+// seen belonging to that object (blocks between are its tails): a program
+// holding many pointers into one big object hits this with a compare. Reset
+// when blocks are freed.
+var (
+	headCacheHead gcBlock
+	headCacheLow  gcBlock
+	headCacheOK   bool
+)
+
+func headIndexEntry(g gcBlock) *uint16 {
+	return (*uint16)(unsafe.Add(headIndexStart, g*2))
+}
+
+// recordHead notes that b is a head block.
+func (b gcBlock) recordHead() {
+	e := headIndexEntry(b / blocksPerHeadGroup)
+	if off := uint16(b%blocksPerHeadGroup) + 1; *e == 0 || off < *e {
+		*e = off
+	}
+}
+
+// forgetHead updates the index after the object with head b was freed.
+func (b gcBlock) forgetHead() {
+	headCacheOK = false
+	g := b / blocksPerHeadGroup
+	e := headIndexEntry(g)
+	if *e != uint16(b%blocksPerHeadGroup)+1 {
+		return
+	}
+	// b was the lowest head of the group: look for the next one.
+	*e = 0
+	end := min((g+1)*blocksPerHeadGroup, endBlock)
+	for b++; b < end; b++ {
+		if state := b.state(); state == blockStateHead || state == blockStateMark {
+			b.recordHead()
+			return
+		}
+	}
+}
+
+// clearHeadIndex empties the head index (sweep rebuilds it).
+func clearHeadIndex() {
+	memzero(headIndexStart, (uintptr((endBlock+blocksPerHeadGroup-1)/blocksPerHeadGroup)*2+7)&^7)
+}
+
+// rebuildHeadIndex recomputes the head index from the block states.
+func rebuildHeadIndex() {
+	clearHeadIndex()
+	for b := gcBlock(0); b < endBlock; b++ {
+		if state := b.state(); state == blockStateHead || state == blockStateMark {
+			b.recordHead()
+		}
+	}
+}
+
 // String returns a human-readable version of the block state, for debugging.
 func (s blockState) String() string {
 	switch s {
@@ -211,26 +277,70 @@ func (b gcBlock) address() uintptr {
 // points to an allocated object. It returns the same block if this block
 // already points to the head.
 func (b gcBlock) findHead() gcBlock {
-	for {
-		// Optimization: check whether the current block state byte (which
-		// contains the state of multiple blocks) is composed entirely of tail
-		// blocks. If so, we can skip back to the last block in the previous
-		// state byte.
-		// This optimization speeds up findHead for pointers that point into a
-		// large allocation.
-		stateByte := b.stateByte()
-		if stateByte == blockStateByteAllTails {
-			b += blocksPerStateByte - (b % blocksPerStateByte)
-			continue
-		}
+	if headCacheOK && b <= headCacheHead && b >= headCacheLow {
+		return headCacheHead
+	}
+	start := b
 
-		// Check whether we've found a non-tail block, which means we found the
-		// head.
-		state := b.stateFromByte(stateByte)
-		if state != blockStateTail {
-			break
+	// The lowest head in b's group is the one we want when it is at or above
+	// b: everything between is a tail.
+	g := b / blocksPerHeadGroup
+	if e := *headIndexEntry(g); e != 0 {
+		if h := g*blocksPerHeadGroup + gcBlock(e-1); h >= b {
+			b = h
+			goto found
 		}
-		b++
+	}
+
+	// Otherwise walk the rest of the group, then hop to the first group
+	// above that has a head.
+	{
+		end := (g + 1) * blocksPerHeadGroup
+		if end > endBlock {
+			end = endBlock
+		}
+		for b < end {
+			// A state word (or byte) holding only tail blocks is skipped at
+			// once.
+			if next := b + blocksPerStateWord; next <= end {
+				if w := stateWordBelow(next); w != nil && *w == stateWordAllTails {
+					b = next
+					continue
+				}
+			}
+			stateByte := b.stateByte()
+			if stateByte == blockStateByteAllTails {
+				b += blocksPerStateByte - (b % blocksPerStateByte)
+				continue
+			}
+			if b.stateFromByte(stateByte) != blockStateTail {
+				goto found
+			}
+			b++
+		}
+		for g++; ; g++ {
+			if gcAsserts && g*blocksPerHeadGroup >= endBlock {
+				runtimeFatal("gc: found tail without head")
+			}
+			// Four empty groups at a time (the index is 8-byte aligned).
+			if g%4 == 0 && *(*uint64)(unsafe.Add(headIndexStart, g*2)) == 0 {
+				g += 3
+				continue
+			}
+			if e := *headIndexEntry(g); e != 0 {
+				b = g*blocksPerHeadGroup + gcBlock(e-1)
+				break
+			}
+		}
+	}
+
+found:
+	if headCacheOK && b == headCacheHead {
+		if start < headCacheLow {
+			headCacheLow = start
+		}
+	} else {
+		headCacheHead, headCacheLow, headCacheOK = b, start, true
 	}
 	if gcAsserts {
 		if b.state() != blockStateHead && b.state() != blockStateMark {
@@ -510,6 +620,7 @@ func setHeapEnd(newHeapEnd uintptr) {
 	oldEndBlock := endBlock
 	calculateHeapAddresses()
 	memcpy(metadataStart, oldMetadataStart, oldMetadataSize)
+	rebuildHeadIndex() // the states moved, the index is in a new place
 
 	// Note: the memcpy above assumes the heap grows enough so that the new
 	// metadata does not overlap the old metadata. If that isn't true, memmove
@@ -538,13 +649,21 @@ func setHeapEnd(newHeapEnd uintptr) {
 func calculateHeapAddresses() {
 	totalSize := heapEnd - heapStart
 
-	// Allocate some memory to keep 2 bits of information about every block.
+	// Allocate some memory to keep 2 bits of information about every block,
+	// plus the head index (2 bytes per group of blocks).
 	metadataSize := (totalSize + blocksPerStateByte*bytesPerBlock) / (1 + blocksPerStateByte*bytesPerBlock)
-	metadataStart = unsafe.Pointer(heapEnd - metadataSize)
+	metadataSize += totalSize/(bytesPerBlock*blocksPerHeadGroup)*2 + 4*unsafe.Sizeof(uint64(0))
+	// 8-byte aligned so that the sweep and findHead can look at whole words
+	// of states and index entries at a time.
+	metadataStart = unsafe.Pointer((heapEnd - metadataSize) &^ 7)
 
 	// Use the rest of the available memory as heap.
 	numBlocks := (uintptr(metadataStart) - heapStart) / bytesPerBlock
 	endBlock = gcBlock(numBlocks)
+	headIndexStart = unsafe.Add(metadataStart, ((numBlocks+blocksPerStateByte-1)/blocksPerStateByte+7)&^7)
+	if gcAsserts && uintptr(headIndexStart)+((numBlocks+blocksPerHeadGroup-1)/blocksPerHeadGroup*2+7)&^7 > heapEnd {
+		runtimeFatal("gc: head index does not fit")
+	}
 	if gcDebug {
 		println("heapStart:        ", heapStart)
 		println("heapEnd:          ", heapEnd)
@@ -670,6 +789,7 @@ func alloc(size uintptr, layout unsafe.Pointer) unsafe.Pointer {
 	if head+1 > gcHighWater {
 		gcHighWater = head + 1
 	}
+	head.recordHead()
 
 	// Create the object header.
 	size -= unsafe.Sizeof(objHeader{})
@@ -749,6 +869,7 @@ func free(ptr unsafe.Pointer) {
 		memProfileFree(lastBlock)
 	}
 	setBlockStates(firstBlock, lastBlock+1, 0)
+	lastBlock.forgetHead()
 	if !(lazySweep && sweepActive && lastBlock < sweepCursor) {
 		insertFreeRange(firstBlock.pointer(), uintptr(lastBlock-firstBlock+1))
 	}
@@ -768,6 +889,7 @@ func freeTaskStack(addr uintptr) {
 		memProfileFree(lastBlock)
 	}
 	setBlockStates(firstBlock, lastBlock+1, 0)
+	lastBlock.forgetHead()
 	if !(lazySweep && sweepActive && lastBlock < sweepCursor) {
 		insertFreeRange(ptr, uintptr(lastBlock-firstBlock+1))
 	}
@@ -1082,6 +1204,8 @@ func sweep() uintptr {
 	block := gcHighWater
 	freeEnd := endBlock
 	var freeBlocks uintptr
+	clearHeadIndex() // rebuilt from the surviving heads below
+	headCacheOK = false
 	for {
 		// Scan backwards until we find a marked head.
 		// Free the blocks as we go, a whole state word or byte at a time if it
@@ -1123,6 +1247,7 @@ func sweep() uintptr {
 		if header.next != 1 {
 			block.unmark()
 		}
+		block.recordHead()
 
 		// Skip the tail.
 		block = block.findStart()
