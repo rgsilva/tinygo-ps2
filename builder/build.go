@@ -951,7 +951,7 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 						recordedPath: config.CSourcePath(filepath.Join("github.com/tinygo-org/tinygo", path)),
 					}
 				}
-				result, err := compileAndCacheCFile(abspath, tmpdir, config.CFlags(false), compileConfig, config.Options.PrintCommands)
+				result, err := compileAndCacheCFile(abspath, tmpdir, config.CFlags(false), isLLD, compileConfig, config.Options.PrintCommands)
 				job.result = result
 				return err
 			},
@@ -982,7 +982,7 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 								recordedPath: config.CSourcePath(pkg.RecordedPath(abspath)),
 							}
 						}
-						result, err := compileAndCacheCFile(abspath, tmpdir, cflags, compileConfig, config.Options.PrintCommands)
+						result, err := compileAndCacheCFile(abspath, tmpdir, cflags, isLLD, compileConfig, config.Options.PrintCommands)
 						job.result = result
 						return err
 					},

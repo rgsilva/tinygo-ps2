@@ -31,11 +31,11 @@ extern "C" int value(void) { return constant<true>(); }
 		t.Fatal(err)
 	}
 	flags := []string{"-std=c++17", "-DSHARED=23", "-DCXX_ONLY=19"}
-	first, err := compileAndCacheCFile(source, dir, flags, nil, nil)
+	first, err := compileAndCacheCFile(source, dir, flags, true, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cached, err := compileAndCacheCFile(source, dir, flags, nil, nil)
+	cached, err := compileAndCacheCFile(source, dir, flags, true, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ extern "C" int value(void) { return constant<true>(); }
 		t.Errorf("cached output = %q, want %q", cached, first)
 	}
 	flags[2] = "-DCXX_ONLY=20"
-	changed, err := compileAndCacheCFile(source, dir, flags, nil, nil)
+	changed, err := compileAndCacheCFile(source, dir, flags, true, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
