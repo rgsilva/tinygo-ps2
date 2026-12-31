@@ -1123,10 +1123,7 @@ func tinygo_clang_struct_visitor(c, parent C.GoCXCursor, client_data C.CXClientD
 	// Go lays the fields out naturally. Where C put this field further
 	// along (a field with an aligned(N) attribute, as in gsKit's GSGLOBAL),
 	// insert the difference as padding so that the offsets match.
-	goAlign := alignOf / 8
-	if goAlign > 8 {
-		goAlign = 8
-	}
+	goAlign := min(alignOf/8, 8)
 	if natural := (layout.nextOffset + goAlign - 1) / goAlign * goAlign; offsetof/8 > natural {
 		fieldList.List = append(fieldList.List, paddingField(offsetof/8-natural, pos))
 	}
