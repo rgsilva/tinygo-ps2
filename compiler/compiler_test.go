@@ -1445,6 +1445,10 @@ func TestAggregateLocalDebugValue(t *testing.T) {
 	if !strings.Contains(ir, "#dbg_value(%main.one %") {
 		t.Errorf("single field struct local has no value:\n%s", ir)
 	}
+	ir = mod.NamedFunction("main.unusedCopy").String()
+	if strings.Contains(ir, "@runtime.alloc(") || !strings.Contains(ir, "#dbg_value(%main.big undef,") {
+		t.Errorf("unused local is copied or has a location:\n%s", ir)
+	}
 }
 
 func TestUnoptimizedDebugSlots(t *testing.T) {

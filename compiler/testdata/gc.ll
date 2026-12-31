@@ -311,15 +311,8 @@ entry:
   call void @main.hugeTuple(ptr nonnull %call.result, ptr undef) #6
   %t1 = load ptr, ptr %call.result, align 4
   call void @runtime.trackPointer(ptr %t1, ptr nonnull %stackalloc, ptr undef) #6
-  %0 = getelementptr inbounds nuw i8, ptr %call.result, i32 4
-  %t2 = call align 4 dereferenceable(260) ptr @runtime.alloc(i32 260, ptr nonnull inttoptr (i32 3 to ptr), ptr undef) #6, !tinygo.nostackcap !0
-  call void @runtime.trackPointer(ptr nonnull %t2, ptr nonnull %stackalloc, ptr undef) #6
-  call void @llvm.memcpy.p0.p0.i32(ptr noundef nonnull align 4 dereferenceable(260) %t2, ptr noundef nonnull align 4 dereferenceable(260) %0, i32 260, i1 false)
   ret ptr %t1
 }
-
-; Function Attrs: nocallback nofree nounwind willreturn memory(argmem: readwrite)
-declare void @llvm.memcpy.p0.p0.i32(ptr noalias writeonly captures(none), ptr noalias readonly captures(none), i32, i1 immarg) #5
 
 ; Function Attrs: nounwind
 define hidden ptr @"(main.hugePointers).first"(ptr readonly dereferenceable_or_null(260) %h, ptr %context) unnamed_addr #1 {
@@ -332,6 +325,9 @@ entry:
   call void @runtime.trackPointer(ptr %0, ptr nonnull %stackalloc, ptr undef) #6
   ret ptr %0
 }
+
+; Function Attrs: nocallback nofree nounwind willreturn memory(argmem: readwrite)
+declare void @llvm.memcpy.p0.p0.i32(ptr noalias writeonly captures(none), ptr noalias readonly captures(none), i32, i1 immarg) #5
 
 ; Function Attrs: nounwind
 define hidden { ptr, ptr } @main.boundHuge(ptr readonly dereferenceable_or_null(260) %h, ptr %context) unnamed_addr #1 {

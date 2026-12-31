@@ -25,8 +25,9 @@ target triple = "wasm32-unknown-wasip1"
 @"reflect/types.type:pointer:basic:uint8" = linkonce_odr constant { i8, i8, i16, ptr } { i8 -43, i8 0, i16 0, ptr @"reflect/types.type:basic:uint8" }, align 4
 @"reflect/types.type:slice:basic:uint8" = linkonce_odr constant { i8, i8, i16, ptr, ptr } { i8 22, i8 0, i16 0, ptr @"reflect/types.type:pointer:slice:basic:uint8", ptr @"reflect/types.type:basic:uint8" }, align 4
 @"reflect/types.type:pointer:slice:basic:uint8" = linkonce_odr constant { i8, i8, i16, ptr } { i8 -43, i8 0, i16 0, ptr @"reflect/types.type:slice:basic:uint8" }, align 4
-@llvm.used = appending global [16 x ptr] [ptr @"(main.largeReceiver).makeLargeValue", ptr @"(main.largeReceiver).readLargeValue", ptr @main.makeLargeValue, ptr @main.makeZeroLargeValue, ptr @main.readLargeValue, ptr @main.deferLargeValue, ptr @main.goLargeValue, ptr @main.makeLargeResults, ptr @main.makeTwoLargeResults, ptr @main.makeMixedLargeResults, ptr @main.chooseLargeValue, ptr @main.makePointerLargeValue, ptr @main.useLargeMap, ptr @main.useLargeChannel, ptr @main.selectLargeChannel, ptr @main.isZeroLargeValue], section "llvm.metadata"
-@tinygo.indirect-abi = appending global [16 x ptr] [ptr @"(main.largeReceiver).makeLargeValue", ptr @"(main.largeReceiver).readLargeValue", ptr @main.makeLargeValue, ptr @main.makeZeroLargeValue, ptr @main.readLargeValue, ptr @main.deferLargeValue, ptr @main.goLargeValue, ptr @main.makeLargeResults, ptr @main.makeTwoLargeResults, ptr @main.makeMixedLargeResults, ptr @main.chooseLargeValue, ptr @main.makePointerLargeValue, ptr @main.useLargeMap, ptr @main.useLargeChannel, ptr @main.selectLargeChannel, ptr @main.isZeroLargeValue]
+@llvm.used = appending global [17 x ptr] [ptr @"(main.largeReceiver).makeLargeValue", ptr @"(main.largeReceiver).readLargeValue", ptr @main.makeLargeValue, ptr @main.makeZeroLargeValue, ptr @main.readLargeValue, ptr @main.deferLargeValue, ptr @main.goLargeValue, ptr @main.makeLargeResults, ptr @main.makeTwoLargeResults, ptr @main.makeMixedLargeResults, ptr @main.chooseLargeValue, ptr @main.makePointerLargeValue, ptr @main.useLargeMap, ptr @main.useLargeChannel, ptr @main.selectLargeChannel, ptr @main.isZeroLargeValue, ptr @main.makeLargeSlots], section "llvm.metadata"
+@tinygo.indirect-abi = appending global [17 x ptr] [ptr @"(main.largeReceiver).makeLargeValue", ptr @"(main.largeReceiver).readLargeValue", ptr @main.makeLargeValue, ptr @main.makeZeroLargeValue, ptr @main.readLargeValue, ptr @main.deferLargeValue, ptr @main.goLargeValue, ptr @main.makeLargeResults, ptr @main.makeTwoLargeResults, ptr @main.makeMixedLargeResults, ptr @main.chooseLargeValue, ptr @main.makePointerLargeValue, ptr @main.useLargeMap, ptr @main.useLargeChannel, ptr @main.selectLargeChannel, ptr @main.isZeroLargeValue, ptr @main.makeLargeSlots]
+@"runtime/gc.layout:401-444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444400" = linkonce_odr unnamed_addr constant { i32, [51 x i8] } { i32 401, [51 x i8] c"DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD\00" }
 
 declare void @runtime.trackPointer(ptr readonly captures(none), ptr, ptr) #0
 
@@ -674,6 +675,192 @@ entry:
   ret i8 %0
 }
 
+; Function Attrs: nounwind
+define hidden i32 @main.rangeKeyLargeField(ptr dereferenceable_or_null(1604) %s, ptr %context) unnamed_addr #1 {
+entry:
+  %0 = icmp eq ptr %s, null
+  br i1 %0, label %gep.throw, label %gep.next
+
+gep.next:                                         ; preds = %entry
+  br label %rangeindex.loop
+
+rangeindex.loop:                                  ; preds = %lookup.next, %gep.next
+  %1 = phi i32 [ 0, %gep.next ], [ %9, %lookup.next ]
+  %2 = phi i32 [ -1, %gep.next ], [ %3, %lookup.next ]
+  %3 = add nsw i32 %2, 1
+  %4 = icmp slt i32 %2, 99
+  br i1 %4, label %rangeindex.body, label %rangeindex.done
+
+rangeindex.body:                                  ; preds = %rangeindex.loop
+  br i1 false, label %gep.throw, label %gep.next1
+
+gep.next1:                                        ; preds = %rangeindex.body
+  %5 = icmp ugt i32 %3, 99
+  br i1 %5, label %lookup.throw, label %lookup.next
+
+lookup.next:                                      ; preds = %gep.next1
+  %6 = getelementptr inbounds nuw i8, ptr %s, i32 4
+  %7 = getelementptr inbounds nuw { i32, { ptr, i32, i32 } }, ptr %6, i32 %3
+  %8 = load i32, ptr %7, align 4
+  %9 = add i32 %1, %8
+  br label %rangeindex.loop
+
+rangeindex.done:                                  ; preds = %rangeindex.loop
+  ret i32 %1
+
+gep.throw:                                        ; preds = %rangeindex.body, %entry
+  call void @runtime.nilPanic(ptr undef) #11
+  br label %unwind.return
+
+unwind.return:                                    ; preds = %lookup.throw, %gep.throw
+  ret i32 undef
+
+lookup.throw:                                     ; preds = %gep.next1
+  call void @runtime.lookupPanic(ptr undef) #11
+  br label %unwind.return
+}
+
+; Function Attrs: nounwind
+define hidden i32 @main.rangeKeyLargePointer(ptr dereferenceable_or_null(1025) %p, ptr %context) unnamed_addr #1 {
+entry:
+  %0 = icmp eq ptr %p, null
+  br i1 %0, label %deref.throw, label %deref.next
+
+deref.next:                                       ; preds = %entry
+  br label %rangeindex.loop
+
+rangeindex.loop:                                  ; preds = %rangeindex.body, %deref.next
+  %1 = phi i32 [ 0, %deref.next ], [ %5, %rangeindex.body ]
+  %2 = phi i32 [ -1, %deref.next ], [ %3, %rangeindex.body ]
+  %3 = add i32 %2, 1
+  %4 = icmp slt i32 %3, 1025
+  br i1 %4, label %rangeindex.body, label %rangeindex.done
+
+rangeindex.body:                                  ; preds = %rangeindex.loop
+  %5 = add i32 %1, %3
+  br label %rangeindex.loop
+
+rangeindex.done:                                  ; preds = %rangeindex.loop
+  ret i32 %1
+
+deref.throw:                                      ; preds = %entry
+  call void @runtime.nilPanic(ptr undef) #11
+  br label %unwind.return
+
+unwind.return:                                    ; preds = %deref.throw
+  ret i32 undef
+}
+
+; Function Attrs: nounwind
+define hidden i32 @main.rangeKeyLargeResult(ptr %context) unnamed_addr #1 {
+entry:
+  %stackalloc = alloca i8, align 1
+  %call.result = call align 4 dereferenceable(1604) ptr @runtime.alloc(i32 1604, ptr nonnull @"runtime/gc.layout:401-444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444400", ptr undef) #11, !tinygo.nostackcap !0
+  call void @runtime.trackPointer(ptr nonnull %call.result, ptr nonnull %stackalloc, ptr undef) #11
+  call void @main.makeLargeSlots(ptr nonnull %call.result, ptr undef)
+  br label %rangeindex.loop
+
+rangeindex.loop:                                  ; preds = %rangeindex.body, %entry
+  %0 = phi i32 [ 0, %entry ], [ %4, %rangeindex.body ]
+  %1 = phi i32 [ -1, %entry ], [ %2, %rangeindex.body ]
+  %2 = add i32 %1, 1
+  %3 = icmp slt i32 %2, 100
+  br i1 %3, label %rangeindex.body, label %rangeindex.done
+
+rangeindex.body:                                  ; preds = %rangeindex.loop
+  %4 = add i32 %0, %2
+  br label %rangeindex.loop
+
+rangeindex.done:                                  ; preds = %rangeindex.loop
+  ret i32 %0
+}
+
+; Function Attrs: nounwind
+define hidden void @main.makeLargeSlots(ptr dereferenceable_or_null(1604) %return, ptr %context) unnamed_addr #1 {
+entry:
+  call void @llvm.memset.p0.i32(ptr noundef nonnull align 1 dereferenceable(1604) %return, i8 0, i32 1604, i1 false)
+  ret void
+}
+
+; Function Attrs: nounwind
+define hidden i1 @main.hasLargeMapValue(ptr dereferenceable_or_null(52) %values, i32 %key, ptr %context) unnamed_addr #1 {
+entry:
+  %hashmap.key = alloca i32, align 4
+  %stackalloc = alloca i8, align 1
+  %hashmap.result = call align 1 dereferenceable(1026) ptr @runtime.alloc(i32 1026, ptr nonnull inttoptr (i32 3 to ptr), ptr undef) #11
+  call void @runtime.trackPointer(ptr nonnull %hashmap.result, ptr nonnull %stackalloc, ptr undef) #11
+  call void @llvm.lifetime.start.p0(ptr nonnull %hashmap.key)
+  store i32 %key, ptr %hashmap.key, align 4
+  %0 = call i1 @runtime.hashmapBinaryGet(ptr %values, ptr nonnull %hashmap.key, ptr nonnull %hashmap.result, i32 1025, ptr undef) #11
+  call void @llvm.lifetime.end.p0(ptr nonnull %hashmap.key)
+  %1 = getelementptr inbounds nuw i8, ptr %hashmap.result, i32 1025
+  store i1 %0, ptr %1, align 1
+  ret i1 %0
+}
+
+; Function Attrs: nounwind
+define hidden i32 @main.rangeValueLargeField(ptr dereferenceable_or_null(1604) %s, ptr %context) unnamed_addr #1 {
+entry:
+  %stackalloc = alloca i8, align 1
+  %0 = icmp eq ptr %s, null
+  br i1 %0, label %gep.throw, label %gep.next
+
+gep.next:                                         ; preds = %entry
+  %1 = getelementptr inbounds nuw i8, ptr %s, i32 4
+  %2 = call align 4 dereferenceable(1600) ptr @runtime.alloc(i32 1600, ptr nonnull inttoptr (i32 137 to ptr), ptr undef) #11, !tinygo.nostackcap !0
+  call void @runtime.trackPointer(ptr nonnull %2, ptr nonnull %stackalloc, ptr undef) #11
+  call void @llvm.memcpy.p0.p0.i32(ptr noundef nonnull align 4 dereferenceable(1600) %2, ptr noundef nonnull align 1 dereferenceable(1600) %1, i32 1600, i1 false)
+  br label %rangeindex.loop
+
+rangeindex.loop:                                  ; preds = %lookup.next, %gep.next
+  %3 = phi i32 [ 0, %gep.next ], [ %9, %lookup.next ]
+  %4 = phi i32 [ -1, %gep.next ], [ %5, %lookup.next ]
+  %5 = add nsw i32 %4, 1
+  %6 = icmp slt i32 %4, 99
+  br i1 %6, label %rangeindex.body, label %rangeindex.done
+
+rangeindex.body:                                  ; preds = %rangeindex.loop
+  %7 = icmp ugt i32 %5, 99
+  br i1 %7, label %lookup.throw, label %lookup.next
+
+lookup.next:                                      ; preds = %rangeindex.body
+  %index.gep = getelementptr inbounds nuw { i32, { ptr, i32, i32 } }, ptr %2, i32 %5
+  %index.load.unpack = load i32, ptr %index.gep, align 4
+  %index.load.elt1 = getelementptr inbounds nuw i8, ptr %index.gep, i32 4
+  %index.load.unpack2.unpack = load ptr, ptr %index.load.elt1, align 4
+  %index.load.unpack2.elt4 = getelementptr inbounds nuw i8, ptr %index.gep, i32 8
+  %index.load.unpack2.unpack5 = load i32, ptr %index.load.unpack2.elt4, align 4
+  %index.load.unpack2.elt6 = getelementptr inbounds nuw i8, ptr %index.gep, i32 12
+  %index.load.unpack2.unpack7 = load i32, ptr %index.load.unpack2.elt6, align 4
+  call void @runtime.trackPointer(ptr %index.load.unpack2.unpack, ptr nonnull %stackalloc, ptr undef) #11
+  %slot = call align 4 dereferenceable(16) ptr @runtime.alloc(i32 16, ptr nonnull inttoptr (i32 137 to ptr), ptr undef) #11
+  call void @runtime.trackPointer(ptr nonnull %slot, ptr nonnull %stackalloc, ptr undef) #11
+  store i32 %index.load.unpack, ptr %slot, align 4
+  %slot.repack9 = getelementptr inbounds nuw i8, ptr %slot, i32 4
+  store ptr %index.load.unpack2.unpack, ptr %slot.repack9, align 4
+  %slot.repack9.repack11 = getelementptr inbounds nuw i8, ptr %slot, i32 8
+  store i32 %index.load.unpack2.unpack5, ptr %slot.repack9.repack11, align 4
+  %slot.repack9.repack13 = getelementptr inbounds nuw i8, ptr %slot, i32 12
+  store i32 %index.load.unpack2.unpack7, ptr %slot.repack9.repack13, align 4
+  %8 = load i32, ptr %slot, align 4
+  %9 = add i32 %3, %8
+  br label %rangeindex.loop
+
+rangeindex.done:                                  ; preds = %rangeindex.loop
+  ret i32 %3
+
+gep.throw:                                        ; preds = %entry
+  call void @runtime.nilPanic(ptr undef) #11
+  br label %unwind.return
+
+unwind.return:                                    ; preds = %lookup.throw, %gep.throw
+  ret i32 undef
+
+lookup.throw:                                     ; preds = %rangeindex.body
+  call void @runtime.lookupPanic(ptr undef) #11
+  br label %unwind.return
+}
+
 attributes #0 = { "target-features"="+bulk-memory,+bulk-memory-opt,+call-indirect-overlong,+mutable-globals,+nontrapping-fptoint,+sign-ext,-multivalue,-reference-types" }
 attributes #1 = { nounwind "target-features"="+bulk-memory,+bulk-memory-opt,+call-indirect-overlong,+mutable-globals,+nontrapping-fptoint,+sign-ext,-multivalue,-reference-types" }
 attributes #2 = { nocallback nofree nounwind willreturn memory(argmem: readwrite) }
@@ -686,3 +873,5 @@ attributes #8 = { nocallback nofree nosync nounwind willreturn }
 attributes #9 = { nounwind "target-features"="+bulk-memory,+bulk-memory-opt,+call-indirect-overlong,+mutable-globals,+nontrapping-fptoint,+sign-ext,-multivalue,-reference-types" "tinygo-gowrapper"="main.readLargeValue" }
 attributes #10 = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 attributes #11 = { nounwind }
+
+!0 = !{}

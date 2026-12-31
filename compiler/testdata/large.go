@@ -156,3 +156,55 @@ func indexZeroLargeValue(i int) byte {
 func zeroLargeReceiver() byte {
 	return largeReceiver(largeValue{}).readLargeValue(largeValue{})
 }
+
+type largeSlots struct {
+	count int
+	slots [100]struct {
+		value int
+		data  []byte
+	}
+}
+
+// These loads are unused, so they do not copy the array.
+
+func rangeKeyLargeField(s *largeSlots) int {
+	n := 0
+	for i := range s.slots {
+		n += s.slots[i].value
+	}
+	return n
+}
+
+func rangeKeyLargePointer(p *largeValue) int {
+	n := 0
+	for i := range *p {
+		n += i
+	}
+	return n
+}
+
+func rangeKeyLargeResult() int {
+	n := 0
+	for i := range makeLargeSlots().slots {
+		n += i
+	}
+	return n
+}
+
+func makeLargeSlots() largeSlots {
+	return largeSlots{}
+}
+
+func hasLargeMapValue(values map[int]largeValue, key int) bool {
+	_, ok := values[key]
+	return ok
+}
+
+// This load is used, so it copies the array.
+func rangeValueLargeField(s *largeSlots) int {
+	n := 0
+	for _, slot := range s.slots {
+		n += slot.value
+	}
+	return n
+}

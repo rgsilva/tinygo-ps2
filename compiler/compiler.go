@@ -989,6 +989,11 @@ func (b *builder) createDebugRef(instr *ssa.DebugRef) {
 	dbgVar := b.getLocalVariable(variable, x.Type())
 	loc := b.debugRefLoc(instr)
 	ptr, indirect := b.indirectValues[x]
+	if indirect && isUnusedLoad(x) {
+		// There is no copy, and the source can change later.
+		b.insertDebugValue(llvm.Undef(b.getLLVMType(x.Type())), dbgVar, loc, b.GetInsertBlock())
+		return
+	}
 	if unop, ok := x.(*ssa.UnOp); indirect && ok && b.canUseDereferencePointer(unop) {
 		// ptr is the source of the dereference, which can change later.
 		indirect = false
@@ -2638,7 +2643,38 @@ func (b *builder) loadFromStorage(ptr llvm.Value, typ types.Type, name string) l
 	return b.CreateLoad(llvmType, ptr, name)
 }
 
-func (b *builder) getValueField(value ssa.Value, index int, resultType types.Type, name string) llvm.Value {
+// loadResult loads the result of expr from ptr. It does not copy an indirect
+// aggregate that nothing uses.
+func (b *builder) loadResult(expr ssa.Value, ptr llvm.Value, name string) llvm.Value {
+	if isUnusedLoad(expr) && b.isIndirectAggregate(b.getLLVMType(expr.Type())) {
+		return ptr
+	}
+	return b.loadFromStorage(ptr, expr.Type(), name)
+}
+
+// isUnusedLoad reports whether value is read from existing storage and only
+// debug refs use it. One source is a range over an array with only a key.
+func isUnusedLoad(value ssa.Value) bool {
+	switch value := value.(type) {
+	case *ssa.UnOp:
+		if value.Op != token.MUL {
+			return false
+		}
+	case *ssa.Extract, *ssa.Field, *ssa.Index:
+	default:
+		return false
+	}
+	for _, referrer := range *value.Referrers() {
+		if _, ok := referrer.(*ssa.DebugRef); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// getValueField returns the field of value that expr reads, if value is stored
+// indirectly.
+func (b *builder) getValueField(expr, value ssa.Value, index int) llvm.Value {
 	if !b.isAggregateValue(value.Type()) {
 		return llvm.Value{}
 	}
@@ -2647,7 +2683,7 @@ func (b *builder) getValueField(value ssa.Value, index int, resultType types.Typ
 		return llvm.Value{}
 	}
 	fieldPtr := b.CreateStructGEP(valueType, b.getValuePointer(value), index, "")
-	return b.loadFromStorage(fieldPtr, resultType, name)
+	return b.loadResult(expr, fieldPtr, expr.Name())
 }
 
 func (b *builder) zeroIndirectStorage(ptr llvm.Value, typ llvm.Type) {
@@ -3576,16 +3612,16 @@ func (b *builder) createExpr(expr ssa.Value) (llvm.Value, error) {
 		if next, ok := expr.Tuple.(*ssa.Next); ok {
 			if buf, ok := b.mapNextBuf[next]; ok {
 				fieldPtr := b.CreateStructGEP(buf.typ, buf.ptr, expr.Index, "")
-				return b.loadFromStorage(fieldPtr, expr.Type(), expr.Name()), nil
+				return b.loadResult(expr, fieldPtr, expr.Name()), nil
 			}
 		}
-		if value := b.getValueField(expr.Tuple, expr.Index, expr.Type(), expr.Name()); !value.IsNil() {
+		if value := b.getValueField(expr, expr.Tuple, expr.Index); !value.IsNil() {
 			return value, nil
 		}
 		value := b.getValue(expr.Tuple, getPos(expr))
 		return b.CreateExtractValue(value, expr.Index, ""), nil
 	case *ssa.Field:
-		if value := b.getValueField(expr.X, expr.Field, expr.Type(), expr.Name()); !value.IsNil() {
+		if value := b.getValueField(expr, expr.X, expr.Field); !value.IsNil() {
 			return value, nil
 		}
 		value := b.getValue(expr.X, getPos(expr))
@@ -3651,7 +3687,7 @@ func (b *builder) createExpr(expr ssa.Value) (llvm.Value, error) {
 			storage := b.getValueStorage(expr.X, "index.alloca")
 			zero := llvm.ConstInt(b.i32, 0, false)
 			ptr := b.CreateInBoundsGEP(arrayType, storage.ptr, []llvm.Value{zero, index}, "index.gep")
-			result := b.loadFromStorage(ptr, expr.Type(), "index.load")
+			result := b.loadResult(expr, ptr, "index.load")
 			b.endValueStorage(storage)
 			return result, nil
 		default:
@@ -4940,7 +4976,7 @@ func (b *builder) createUnOp(unop *ssa.UnOp) (llvm.Value, error) {
 			if b.canUseDereferencePointer(unop) {
 				return x, nil
 			}
-			return b.loadFromStorage(x, unop.Type(), ""), nil
+			return b.loadResult(unop, x, ""), nil
 		}
 	case token.XOR: // ^x, toggle all bits in integer
 		return b.CreateXor(x, llvm.ConstAllOnes(x.Type()), ""), nil

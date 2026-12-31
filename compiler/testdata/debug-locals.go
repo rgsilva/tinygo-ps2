@@ -112,3 +112,9 @@ func singleField() one {
 	o := oneGlobal
 	return o
 }
+
+func unusedCopy(p *big) int {
+	u := *p
+	_ = u
+	return 1
+}
