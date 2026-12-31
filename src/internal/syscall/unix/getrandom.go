@@ -1,4 +1,4 @@
-//go:build !tinygo.wasm
+//go:build !tinygo.wasm && !ps2
 
 package unix
 
